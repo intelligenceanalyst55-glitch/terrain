@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>TERRA-PROJECTION v5.0 // Terrain Scan + 5D &amp; Reverse 5D Analyzer</title>
+    <style>
+        :root {
+            --bg-console: #0b0f14;
+            --bg-panel: #111820;
+            --bg-card: #0e141c;
+            --bg-input: #0a0e13;
+            --border-line: #1f2d3d;
+            --border-strong: #2d4057;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+            --amber: #f59e0b;
+            --emerald: #10b981;
+            --cyan: #06b6d4;
+            --red: #ef4444;
+            --purple: #a855f7;
+            --sky: #38bdf8;
+            --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body {
+            margin: 0; padding: 0;
+            background: var(--bg-console); color: var(--text-main);
+            font-family: var(--font-sans); font-size: 13px; line-height: 1.4;
+        }
+        @media (min-width: 1024px) {
+            html, body { height: 100vh; width: 100vw; overflow: hidden; }
+            .app-shell { height: 100vh; display: flex; flex-direction: column; }
+            .workspace { flex: 1; display: flex; flex-direction: row; overflow: hidden; min-height: 0; }
+            .sidebar-left { width: 310px; height: 100%; overflow-y: auto; border-right: 1px solid var(--border-line); flex-shrink: 0; }
+            .viewport-pane { flex: 1; height: 100%; min-width: 0; }
+            .sidebar-right { width: 430px; height: 100%; display: flex; flex-direction: column; border-left: 1px solid var(--border-line); flex-shrink: 0; min-height: 0; }
+            .intel-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+            .mobile-nav { display: none !important; }
+        }
+        @media (max-width: 1023px) {
+            html, body { height: auto; min-height: 100%; overflow-y: auto; overflow-x: hidden; }
+            .app-shell { display: flex; flex-direction: column; min-height: 100vh; }
+            .workspace { display: flex; flex-direction: column; }
+            .sidebar-left { width: 100%; border-bottom: 1px solid var(--border-line); }
+            .viewport-pane { width: 100%; height: 400px; flex-shrink: 0; border-bottom: 1px solid var(--border-line); }
+            .sidebar-right { width: 100%; height: auto; display: flex; flex-direction: column; }
+            .intel-scroll { overflow: visible; }
+            .mobile-nav { display: flex; }
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg-console); }
+        ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+        .app-header {
+            min-height: 52px; background: var(--bg-panel); border-bottom: 1px solid var(--border-line);
+            padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+        }
+        .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .brand-icon {
+            width: 30px; height: 30px; border-radius: 6px;
+            background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.45);
+            display: flex; align-items: center; justify-content: center; color: var(--emerald); flex-shrink: 0;
+        }
+        .brand-title {
+            margin: 0; font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+            color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .brand-title .ver { color: var(--amber); }
+        .brand-sub {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px;
+            font-family: var(--font-mono); font-size: 9.5px; color: var(--text-muted);
+        }
+        .dot-live { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); display: inline-block; box-shadow: 0 0 6px var(--emerald); }
+        .header-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .badge-pill {
+            font-family: var(--font-mono); font-size: 9.5px; padding: 3px 8px; border-radius: 4px;
+            border: 1px solid var(--border-strong); background: var(--bg-console); color: var(--text-muted); white-space: nowrap;
+        }
+        .badge-amber { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.1); font-weight: 600; }
+        .badge-cyan { color: var(--cyan); border-color: rgba(6, 182, 212, 0.35); background: rgba(6, 182, 212, 0.08); }
+        @media (max-width: 680px) { .hide-sm { display: none !important; } }
+
+        .mobile-nav {
+            position: sticky; top: 0; z-index: 40; background: rgba(17, 24, 32, 0.96);
+            border-bottom: 1px solid var(--border-line); padding: 7px 10px; gap: 8px;
+        }
+        .mobile-nav a {
+            flex: 1; text-align: center; text-decoration: none; font-family: var(--font-mono);
+            font-size: 10px; font-weight: 700; color: var(--text-main); background: var(--bg-console);
+            border: 1px solid var(--border-strong); border-radius: 999px; padding: 6px 4px;
+        }
+        .mobile-nav a.jump-brief { border-color: rgba(245, 158, 11, 0.55); color: var(--amber); }
+
+        .sidebar-left { background: var(--bg-panel); padding: 12px; display: flex; flex-direction: column; gap: 11px; }
+        .panel-box { background: var(--bg-card); border: 1px solid var(--border-line); border-radius: 8px; padding: 10px; }
+        .section-title {
+            margin: 0 0 8px 0; font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+            display: flex; align-items: center; justify-content: space-between; gap: 6px;
+        }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+        label.field-label { display: block; font-family: var(--font-mono); font-size: 9px; color: var(--text-muted); margin-bottom: 3px; }
+        input[type="number"], input[type="text"], input[type="password"] {
+            width: 100%; background: var(--bg-input); border: 1px solid var(--border-strong);
+            border-radius: 5px; color: var(--text-main); font-family: var(--font-mono); font-size: 11px; padding: 6px 8px; outline: none;
+        }
+        input:focus { border-color: var(--cyan); }
+        .bounds-readout { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--border-line); font-family: var(--font-mono); font-size: 9.5px; color: var(--text-muted); display: flex; flex-direction: column; gap: 2px; }
+        .bounds-row { display: flex; justify-content: space-between; }
+        .bounds-row strong { color: var(--text-main); font-weight: 600; }
+
+        button { font-family: var(--font-mono); cursor: pointer; border-radius: 6px; transition: background 0.15s, border-color 0.15s; }
+        .btn-sec { background: #172230; border: 1px solid var(--border-strong); color: var(--text-main); font-size: 10px; font-weight: 600; padding: 6px 8px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+        .btn-sec:hover { background: #1e2d40; }
+        .btn-cyan { background: rgba(6, 182, 212, 0.15); border: 1px solid rgba(6, 182, 212, 0.5); color: #67e8f9; font-size: 10px; font-weight: 700; padding: 6px 10px; }
+        .btn-primary {
+            width: 100%; background: var(--amber); border: 1px solid #d97706; color: #0b0f14;
+            font-size: 11px; font-weight: 800; letter-spacing: 0.04em; padding: 10px 12px;
+            display: flex; align-items: center; justify-content: center; gap: 7px;
+        }
+        .btn-primary:hover { background: #fbbf24; }
+        .btn-emerald { background: var(--emerald); border: 1px solid #059669; color: #0b0f14; font-size: 10px; font-weight: 700; padding: 7px 10px; }
+        .btn-mini { background: #141e29; border: 1px solid var(--border-line); color: var(--text-main); font-size: 9px; padding: 5px 4px; font-weight: 600; }
+
+        .dropzone {
+            border: 1.5px dashed #3b5169; background: var(--bg-input); border-radius: 8px;
+            padding: 12px 8px; text-align: center; cursor: pointer;
+        }
+        .dropzone:hover, .dropzone.dragover { border-color: var(--emerald); background: rgba(16, 185, 129, 0.06); }
+        .dropzone p { margin: 4px 0 0 0; font-size: 11px; color: var(--text-main); font-weight: 600; }
+        .dropzone small { display: block; margin-top: 2px; font-size: 9.5px; color: var(--text-dim); font-family: var(--font-mono); }
+
+        .mode-btn { background: var(--bg-input); border: 1px solid var(--border-line); color: var(--text-muted); font-size: 10px; font-weight: 600; padding: 6px 8px; }
+        .mode-btn.active { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.65); color: #6ee7b7; }
+
+        .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; font-size: 11px; color: var(--text-main); cursor: pointer; }
+        .toggle-row span { display: flex; align-items: center; gap: 7px; }
+        .toggle-row input[type="checkbox"] { accent-color: var(--emerald); width: 15px; height: 15px; }
+        .swatch-grid { width: 10px; height: 10px; border: 1px solid rgba(16, 185, 129, 0.7); background: rgba(16, 185, 129, 0.15); border-radius: 2px; }
+        .swatch-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+        .swatch-dash { width: 12px; height: 0; border-top: 2px dashed var(--emerald); }
+        .swatch-zone { width: 10px; height: 10px; border: 1px solid var(--red); background: rgba(239, 68, 68, 0.3); border-radius: 2px; }
+
+        .viewport-pane {
+            position: relative; background-color: var(--bg-console);
+            background-image: linear-gradient(rgba(16, 185, 129, 0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(16, 185, 129, 0.04) 1px, transparent 1px);
+            background-size: 28px 28px; overflow: hidden;
+        }
+        .stage-wrap { width: 100%; height: 100%; overflow: hidden; cursor: grab; display: flex; align-items: center; justify-content: center; user-select: none; touch-action: none; }
+        .stage-wrap:active { cursor: grabbing; }
+        .stage-inner { position: relative; transform-origin: center center; transition: transform 0.06s linear; }
+        .terrain-img { display: block; width: 820px; height: 520px; object-fit: cover; border: 1px solid #334155; box-shadow: 0 20px 50px rgba(0,0,0,0.6); pointer-events: none; }
+        .mode-standard { filter: contrast(1.03) saturate(0.98); }
+        .mode-elevation { filter: contrast(1.4) brightness(0.96) sepia(1) hue-rotate(115deg) saturate(2.5); }
+        .mode-edge { filter: grayscale(1) contrast(2.8) brightness(0.9); }
+        .mode-thermal { filter: grayscale(1) contrast(1.9) brightness(1.06) sepia(1) hue-rotate(-32deg) saturate(3.8) invert(1); }
+
+        .svg-overlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 10; pointer-events: none; }
+        @keyframes pulseRing { 0% { transform: scale(0.85); opacity: 0.9; } 70% { transform: scale(2.2); opacity: 0; } 100% { transform: scale(2.2); opacity: 0; } }
+        .pulse-ring { transform-box: fill-box; transform-origin: center; animation: pulseRing 2.2s ease-out infinite; }
+        @keyframes dashFlow { to { stroke-dashoffset: -24; } }
+        .patrol-vector { animation: dashFlow 1.8s linear infinite; }
+
+        .zoom-bar {
+            position: absolute; top: 10px; left: 10px; z-index: 20;
+            background: rgba(17, 24, 32, 0.92); border: 1px solid var(--border-strong); border-radius: 7px;
+            padding: 4px; display: flex; align-items: center; gap: 4px;
+        }
+        .zoom-bar button { background: transparent; border: 1px solid transparent; color: var(--text-main); min-width: 28px; height: 26px; font-size: 12px; font-weight: 700; padding: 0 6px; }
+        .zoom-val { font-family: var(--font-mono); font-size: 11px; color: var(--amber); min-width: 44px; text-align: center; font-weight: 700; }
+        .zoom-sep { width: 1px; height: 16px; background: var(--border-strong); margin: 0 2px; }
+
+        .cursor-bar {
+            position: absolute; bottom: 10px; left: 10px; z-index: 20;
+            background: rgba(17, 24, 32, 0.92); border: 1px solid var(--border-strong); border-radius: 6px;
+            padding: 5px 10px; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted);
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+        }
+        .cursor-bar strong.emerald { color: var(--emerald); }
+        .cursor-bar strong.cyan { color: var(--cyan); }
+
+        .loading-overlay {
+            position: absolute; inset: 0; z-index: 35; background: rgba(11, 15, 20, 0.86);
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+        }
+        .spinner { width: 38px; height: 38px; border: 3px solid rgba(16, 185, 129, 0.2); border-top-color: var(--amber); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .sidebar-right { background: var(--bg-panel); }
+        .brief-header { padding: 10px 12px; border-bottom: 1px solid var(--border-line); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+        .brief-header h2 { margin: 0; font-family: var(--font-mono); font-size: 11.5px; font-weight: 700; color: #f1f5f9; }
+        .brief-header p { margin: 2px 0 0 0; font-family: var(--font-mono); font-size: 9.5px; color: var(--emerald); }
+
+        .tabs-row { display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--bg-input); border-bottom: 1px solid var(--border-line); flex-shrink: 0; }
+        .tab-btn { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--text-muted); font-size: 10px; font-weight: 700; padding: 9px 4px; }
+        .tab-btn.active { color: var(--amber); border-bottom-color: var(--amber); background: rgba(245, 158, 11, 0.06); }
+        .intel-scroll { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+
+        .export-footer { padding: 10px 12px; border-top: 1px solid var(--border-line); background: var(--bg-input); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; flex-shrink: 0; }
+
+        .card { background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+        .card-title { margin: 0; font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: #f8fafc; }
+        .scene-badge { display: inline-block; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; padding: 3px 7px; border-radius: 4px; border: 1px solid; width: fit-content; }
+        .chip-row { display: flex; flex-wrap: wrap; gap: 4px; }
+        .chip { font-family: var(--font-mono); font-size: 8.5px; padding: 2px 6px; border-radius: 4px; background: rgba(11, 15, 20, 0.72); border: 1px solid var(--border-strong); color: #cbd5e1; }
+
+        .bar-row { display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 9.5px; }
+        .bar-label { width: 78px; color: var(--text-muted); flex-shrink: 0; }
+        .bar-track { flex: 1; height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 3px; }
+        .bar-pct { width: 34px; text-align: right; color: var(--text-main); flex-shrink: 0; }
+
+        .feature-item { background: var(--bg-input); border: 1px solid var(--border-line); border-left: 3px solid var(--cyan); border-radius: 6px; padding: 7px 9px; cursor: pointer; }
+        .feature-item.selected { border-color: var(--amber); background: #162230; }
+        .feature-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-family: var(--font-mono); font-size: 10px; font-weight: 700; }
+
+        .d5-card { border-radius: 8px; padding: 10px; border: 1px solid; display: flex; flex-direction: column; gap: 5px; }
+        .d5-red { background: rgba(239, 68, 68, 0.07); border-color: rgba(239, 68, 68, 0.38); border-left: 3px solid #ef4444; }
+        .d5-blue { background: rgba(16, 185, 129, 0.07); border-color: rgba(16, 185, 129, 0.38); border-left: 3px solid #10b981; }
+        .d5-head { display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 10px; font-weight: 800; letter-spacing: 0.04em; }
+        .d5-red .d5-head { color: #f87171; }
+        .d5-blue .d5-head { color: #34d399; }
+        .d5-body { margin: 0; font-size: 11px; color: var(--text-main); line-height: 1.42; }
+        .d5-sub { font-size: 10px; color: var(--text-muted); border-top: 1px solid rgba(148, 163, 184, 0.14); padding-top: 5px; }
+
+        .modal-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(11, 15, 20, 0.88); display: flex; align-items: center; justify-content: center; padding: 16px; }
+        .modal-box { width: 100%; max-width: 480px; background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; }
+        .modal-head { padding: 10px 14px; border-bottom: 1px solid var(--border-line); display: flex; align-items: center; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+        .modal-body { padding: 14px; }
+        .modal-video { width: 100%; height: 250px; background: #000; border: 1px solid var(--border-strong); border-radius: 6px; object-fit: cover; }
+
+        .toast-container { position: fixed; bottom: 16px; right: 16px; z-index: 70; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+        .toast { background: rgba(17, 24, 32, 0.96); border: 1px solid var(--cyan); color: #67e8f9; font-family: var(--font-mono); font-size: 10px; padding: 8px 12px; border-radius: 6px; }
+        .toast.success { border-color: var(--emerald); color: #6ee7b7; }
+        .toast.warn { border-color: var(--amber); color: #fcd34d; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="app-header">
+            <div class="brand">
+                <div class="brand-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <line x1="12" y1="2" x2="12" y2="6"></line>
+                        <line x1="12" y1="18" x2="12" y2="22"></line>
+                        <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
+                    </svg>
+                </div>
+                <div style="min-width:0;">
+                    <h1 class="brand-title">TERRA-PROJECTION <span class="ver">v5.0</span> <span class="hide-sm" style="color:var(--text-dim);font-weight:400;">// Terrain Scan &rarr; 5D &amp; Reverse 5D</span></h1>
+                    <div class="brand-sub">
+                        <span><span class="dot-live"></span> 100% OFFLINE / ZERO-CDN</span>
+                        <span>&bull;</span>
+                        <span style="color:var(--amber);font-weight:700;">COORDS: PROJECTED / UNVERIFIED</span>
+                    </div>
+                </div>
+            </div>
+            <div class="header-right">
+                <div id="live-clock" class="badge-pill hide-sm">--:--:-- UTC</div>
+                <button id="btn-header-reset" class="btn-mini" type="button">DEMO RESET</button>
+                <span id="header-source-badge" class="badge-pill badge-cyan hide-sm">DEMO TERRAIN</span>
+            </div>
+        </header>
+
+        <nav class="mobile-nav" aria-label="Section navigation">
+            <a href="#section-controls">Controls</a>
+            <a href="#section-map">Map</a>
+            <a href="#section-brief" class="jump-brief">Terrain &amp; 5D</a>
+        </nav>
+
+        <div class="workspace">
+            <aside id="section-controls" class="sidebar-left">
+                <section class="panel-box">
+                    <h2 class="section-title">
+                        <span style="color:var(--cyan);">Target Area Anchor</span>
+                        <span class="badge-pill badge-amber" style="padding:1px 5px;font-size:8.5px;">UNVERIFIED</span>
+                    </h2>
+                    <div class="grid-2">
+                        <div>
+                            <label class="field-label" for="anchor-lat">Center Lat</label>
+                            <input type="number" step="0.0001" id="anchor-lat" value="27.4150">
+                        </div>
+                        <div>
+                            <label class="field-label" for="anchor-lon">Center Lon</label>
+                            <input type="number" step="0.0001" id="anchor-lon" value="91.8680">
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:flex-end;margin-top:8px;">
+                        <div style="flex:1;">
+                            <label class="field-label" for="anchor-radius">Half-Span (km)</label>
+                            <input type="number" step="0.5" min="0.5" max="50" id="anchor-radius" value="4.0">
+                        </div>
+                        <button id="btn-apply-bounds" class="btn-cyan" type="button">SET</button>
+                    </div>
+                    <div class="bounds-readout">
+                        <div class="bounds-row"><span>NW:</span><strong id="bound-nw">--</strong></div>
+                        <div class="bounds-row"><span>SE:</span><strong id="bound-se">--</strong></div>
+                    </div>
+                    <div class="grid-3" style="margin-top:8px;">
+                        <button type="button" class="btn-mini" id="btn-map-sat">Sat View</button>
+                        <button type="button" class="btn-mini" id="btn-map-ter">Terrain</button>
+                        <button type="button" class="btn-mini" id="btn-map-str">Street</button>
+                    </div>
+                </section>
+
+                <section class="panel-box">
+                    <h2 class="section-title">Recon Image Input</h2>
+                    <div id="dropzone" class="dropzone" role="button" tabindex="0">
+                        <p>Drop Photo / Satellite / Topo Map</p>
+                        <small>Click to browse (PNG / JPG / WEBP)</small>
+                    </div>
+                    <input type="file" id="file-input" accept="image/*" class="hidden">
+                    <input type="file" id="native-camera-input" accept="image/*" capture="environment" class="hidden">
+                    <div class="grid-2" style="margin-top:8px;">
+                        <button type="button" id="btn-camera" class="btn-sec">CAMERA</button>
+                        <button type="button" id="btn-load-demo" class="btn-sec">DEMO MAP</button>
+                    </div>
+                </section>
+
+                <div>
+                    <button type="button" id="btn-analyze" class="btn-primary">SCAN TERRAIN &amp; RUN 5D</button>
+                    <div id="analysis-status" style="margin-top:5px;text-align:center;font-family:var(--font-mono);font-size:9.5px;color:var(--text-muted);">
+                        Stage 1: Terrain Scan &rarr; Stage 2: 5D / Reverse 5D
+                    </div>
+                </div>
+
+                <section class="panel-box">
+                    <h2 class="section-title">Sensor View Mode</h2>
+                    <div class="grid-2" id="view-mode-group">
+                        <button type="button" data-mode="standard" class="mode-btn active">Standard</button>
+                        <button type="button" data-mode="elevation" class="mode-btn">Elevation</button>
+                        <button type="button" data-mode="edge" class="mode-btn">Edge / Anom</button>
+                        <button type="button" data-mode="thermal" class="mode-btn">Thermal</button>
+                    </div>
+                </section>
+
+                <section class="panel-box">
+                    <h2 class="section-title">Tactical Overlays</h2>
+                    <label class="toggle-row"><span><i class="swatch-grid"></i>Tactical Grid</span><input type="checkbox" id="toggle-grid" checked></label>
+                    <label class="toggle-row"><span><i class="swatch-dot"></i>Terrain Features</span><input type="checkbox" id="toggle-markers" checked></label>
+                    <label class="toggle-row"><span><i class="swatch-dash"></i>Approach Corridors</span><input type="checkbox" id="toggle-routes" checked></label>
+                    <label class="toggle-row"><span><i class="swatch-zone"></i>Interdiction Zones</span><input type="checkbox" id="toggle-zones" checked></label>
+                </section>
+            </aside>
+
+            <main id="section-map" class="viewport-pane">
+                <div class="zoom-bar">
+                    <button type="button" id="btn-zoom-in">+</button>
+                    <span id="zoom-readout" class="zoom-val">100%</span>
+                    <button type="button" id="btn-zoom-out">&minus;</button>
+                    <span class="zoom-sep"></span>
+                    <button type="button" id="btn-reset-view" style="font-size:10px;">RESET</button>
+                </div>
+                <div class="cursor-bar">
+                    <span>GRID: <strong id="cursor-grid" class="emerald">--</strong></span>
+                    <span style="color:var(--border-strong);">|</span>
+                    <span>PROJ: <strong id="cursor-latlon" class="cyan">-- , --</strong></span>
+                </div>
+                <div id="loading-overlay" class="loading-overlay hidden">
+                    <div class="spinner"></div>
+                    <div style="font-family:var(--font-mono);font-size:11px;color:var(--amber);font-weight:700;">STAGE 1: SCANNING TERRAIN, RELIEF &amp; FEATURES...</div>
+                    <div style="font-family:var(--font-mono);font-size:9.5px;color:var(--text-muted);">Stage 2: Computing 5D (Red) &amp; Reverse 5D (Blue)</div>
+                </div>
+                <div id="viewport" class="stage-wrap">
+                    <div id="stage" class="stage-inner" style="transform: translate(0px, 0px) scale(1);">
+                        <img id="terrain-img" class="terrain-img mode-standard" alt="Terrain Scan Input">
+                        <svg id="tactical-overlay" class="svg-overlay" viewBox="0 0 100 100" preserveAspectRatio="none">
+                            <defs>
+                                <pattern id="mgrs-grid" width="10" height="10" patternUnits="userSpaceOnUse">
+                                    <path d="M 10 0 L 0 0 0 10" fill="none" stroke="rgba(16, 185, 129, 0.30)" stroke-width="0.2"></path>
+                                </pattern>
+                                <pattern id="defense-hatch" width="3" height="3" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+                                    <line x1="0" y1="0" x2="0" y2="3" stroke="rgba(239, 68, 68, 0.45)" stroke-width="0.45"></line>
+                                </pattern>
+                            </defs>
+                            <rect id="layer-grid" x="0" y="0" width="100" height="100" fill="url(#mgrs-grid)"></rect>
+                            <g id="layer-zones"></g>
+                            <g id="layer-routes"></g>
+                            <g id="layer-markers" style="pointer-events:auto;"></g>
+                        </svg>
+                    </div>
+                </div>
+            </main>
+
+            <aside id="section-brief" class="sidebar-right">
+                <div class="brief-header">
+                    <div style="min-width:0;">
+                        <h2>TERRAIN &amp; 5D DOCTRINE BRIEF</h2>
+                        <p id="brief-subtitle">v5.0 // READY</p>
+                    </div>
+                    <span id="terrain-badge" class="badge-pill badge-amber">SCANNING</span>
+                </div>
+                <div class="tabs-row" role="tablist">
+                    <button type="button" data-tab="terrain" class="tab-btn active" role="tab">1. Terrain Scan</button>
+                    <button type="button" data-tab="d5" class="tab-btn" role="tab">2. 5D (Enemy)</button>
+                    <button type="button" data-tab="rev5d" class="tab-btn" role="tab">3. Reverse 5D</button>
+                </div>
+                <div id="intel-content" class="intel-scroll"></div>
+                <div class="export-footer">
+                    <button type="button" id="btn-export-md" class="btn-sec" style="color:var(--emerald);">Export Markdown</button>
+                    <button type="button" id="btn-export-json" class="btn-sec" style="color:var(--cyan);">Export JSON</button>
+                </div>
+            </aside>
+        </div>
+    </div>
+
+    <div id="camera-modal" class="modal-backdrop hidden">
+        <div class="modal-box">
+            <div class="modal-head">
+                <span>OPTICAL RECON CAPTURE</span>
+                <button type="button" id="btn-close-camera" class="btn-mini">&#10005;</button>
+            </div>
+            <div class="modal-body">
+                <video id="camera-video" autoplay playsinline class="modal-video"></video>
+                <div style="display:flex;gap:8px;margin-top:12px;">
+                    <button type="button" id="btn-capture-frame" class="btn-emerald" style="flex:1;">CAPTURE FRAME</button>
+                    <button type="button" id="btn-cancel-camera" class="btn-sec">CANCEL</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+    <canvas id="helper-canvas" class="hidden"></canvas>
+    <canvas id="cv-canvas" class="hidden"></canvas>
+
+    <script>
+        (function () {
+            "use strict";
+
+            const state = {
+                zoom: 1, panX: 0, panY: 0, isDragging: false, startX: 0, startY: 0,
+                activeTab: "terrain", selectedFeatureId: null, cameraStream: null,
+                anchorLat: 27.4150, anchorLon: 91.8680, radiusKm: 4.0,
+                bounds: { nwLat: 27.4509, nwLon: 91.8275, seLat: 27.3791, seLon: 91.9085 },
+                scan: null,
+                fiveD: [],
+                reverseFiveD: [],
+                routes: [],
+                zones: []
+            };
+
+            const $ = (id) => document.getElementById(id);
+
+            function showToast(msg, type) {
+                const el = document.createElement("div");
+                el.className = "toast " + (type || "");
+                el.textContent = msg;
+                $("toast-container").appendChild(el);
+                setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 260); }, 2800);
+            }
+
+            function updateClock() {
+                $("live-clock").textContent = new Date().toISOString().split("T")[1].slice(0, 8) + " UTC";
+            }
+            updateClock();
+            setInterval(updateClock, 1000);
+
+            function computeBounds() {
+                const lat = parseFloat($("anchor-lat").value);
+                const lon = parseFloat($("anchor-lon").value);
+                const rad = parseFloat($("anchor-radius").value);
+                state.anchorLat = Number.isFinite(lat) ? lat : 27.4150;
+                state.anchorLon = Number.isFinite(lon) ? lon : 91.8680;
+                state.radiusKm = Number.isFinite(rad) ? Math.min(50, Math.max(0.5, rad)) : 4.0;
+                const dLat = state.radiusKm / 111.32;
+                const cosLat = Math.max(0.1, Math.cos((state.anchorLat * Math.PI) / 180));
+                const dLon = state.radiusKm / (111.32 * cosLat);
+                state.bounds = {
+                    nwLat: state.anchorLat + dLat, nwLon: state.anchorLon - dLon,
+                    seLat: state.anchorLat - dLat, seLon: state.anchorLon + dLon
+                };
+                $("bound-nw").textContent = `${state.bounds.nwLat.toFixed(4)}°, ${state.bounds.nwLon.toFixed(4)}°`;
+                $("bound-se").textContent = `${state.bounds.seLat.toFixed(4)}°, ${state.bounds.seLon.toFixed(4)}°`;
+            }
+
+            function pctToLatLon(px, py) {
+                return {
+                    lat: state.bounds.nwLat - (py / 100) * (state.bounds.nwLat - state.bounds.seLat),
+                    lon: state.bounds.nwLon + (px / 100) * (state.bounds.seLon - state.bounds.nwLon)
+                };
+            }
+
+            function formatLatLon(lat, lon) {
+                return `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? "E" : "W"}`;
+            }
+
+            function rgbToHsv(r, g, b) {
+                r /= 255; g /= 255; b /= 255;
+                const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+                let h = 0;
+                const s = max === 0 ? 0 : d / max;
+                if (d !== 0) {
+                    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+                    else if (max === g) h = ((b - r) / d + 2) / 6;
+                    else h = ((r - g) / d + 4) / 6;
+                }
+                return { h: h * 360, s, v: max };
+            }
+
+            function classifyPixel(r, g, b) {
+                const { h, s, v } = rgbToHsv(r, g, b);
+                if (v < 0.18) return "shadow";
+                if (v > 0.86 && s < 0.18) return "bright";
+                if (s < 0.15) return "grey";
+                if (h >= 62 && h <= 172 && s >= 0.13 && v >= 0.12) return "veg";
+                if (h >= 172 && h <= 258 && s >= 0.16 && v >= 0.16) return "water_sky";
+                if (h >= 12 && h <= 62 && s >= 0.14) return "earth";
+                return "grey";
+            }
+
+            /* =================================================================
+             * STAGE 1: TERRAIN SCAN & FEATURE PROFILER
+             * ================================================================= */
+            function scanTerrain(imgEl) {
+                const cw = 240, ch = 180;
+                const canvas = $("cv-canvas");
+                canvas.width = cw; canvas.height = ch;
+                const ctx = canvas.getContext("2d", { willReadFrequently: true });
+                ctx.drawImage(imgEl, 0, 0, cw, ch);
+
+                const data = ctx.getImageData(0, 0, cw, ch).data;
+                const total = cw * ch;
+                const gray = new Float32Array(total);
+                const pxClass = new Array(total);
+                const counts = { veg: 0, earth: 0, grey: 0, water_sky: 0, bright: 0, shadow: 0 };
+
+                let sumLum = 0, flatPairs = 0, totalPairs = 0, inkPx = 0, hash = 2166136261;
+                for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                    const r = data[i], g = data[i + 1], b = data[i + 2];
+                    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+                    gray[p] = lum;
+                    sumLum += lum;
+                    const c = classifyPixel(r, g, b);
+                    pxClass[p] = c;
+                    counts[c]++;
+                    if (lum < 0.28) inkPx++;
+                    if (p % cw > 0) {
+                        if (Math.abs(lum - gray[p - 1]) < 0.022) flatPairs++;
+                        totalPairs++;
+                    }
+                    if (p % 37 === 0) {
+                        hash ^= (r + (g << 4) + (b << 8));
+                        hash = Math.imul(hash, 16777619) >>> 0;
+                    }
+                }
+
+                const pct = {
+                    veg: (counts.veg / total) * 100,
+                    earth: (counts.earth / total) * 100,
+                    grey: (counts.grey / total) * 100,
+                    water_sky: (counts.water_sky / total) * 100,
+                    bright: (counts.bright / total) * 100,
+                    shadow: (counts.shadow / total) * 100
+                };
+
+                // Sobel gradients & orthogonality
+                const edgeMag = new Float32Array(total);
+                const orthoFlag = new Float32Array(total);
+                let sumEdge = 0, strongEdges = 0, orthoEdges = 0;
+                for (let y = 1; y < ch - 1; y++) {
+                    for (let x = 1; x < cw - 1; x++) {
+                        const idx = y * cw + x;
+                        const gx = -gray[idx - cw - 1] + gray[idx - cw + 1] - 2 * gray[idx - 1] + 2 * gray[idx + 1] - gray[idx + cw - 1] + gray[idx + cw + 1];
+                        const gy = -gray[idx - cw - 1] - 2 * gray[idx - cw] - gray[idx - cw + 1] + gray[idx + cw - 1] + 2 * gray[idx + cw] + gray[idx + cw + 1];
+                        const mag = Math.min(1, Math.sqrt(gx * gx + gy * gy) / 1.8);
+                        edgeMag[idx] = mag;
+                        sumEdge += mag;
+                        if (mag > 0.16) {
+                            strongEdges++;
+                            const ang = Math.abs(Math.atan2(Math.abs(gy), Math.abs(gx)) * 180 / Math.PI);
+                            if (ang < 18 || ang > 72) { orthoFlag[idx] = 1; orthoEdges++; }
+                        }
+                    }
+                }
+
+                const avgLum = sumLum / total;
+                const edgeDensity = sumEdge / total;
+                const orthoRatio = strongEdges > 0 ? orthoEdges / strongEdges : 0;
+                const flatness = totalPairs > 0 ? flatPairs / totalPairs : 0;
+                const inkRatio = (inkPx / total) < 0.25 && avgLum > 0.56 ? Math.min(1, edgeDensity * 1.45 + (pct.bright / 100) * 0.25) : 0;
+
+                // Vertical stratification for mountain/hilly/horizon check
+                let topSky = 0, topN = 0, midRock = 0, midN = 0, botGround = 0, botN = 0;
+                for (let y = 0; y < ch; y++) {
+                    for (let x = 0; x < cw; x++) {
+                        const c = pxClass[y * cw + x];
+                        if (y < ch * 0.35) { topN++; if (c === "water_sky" || c === "bright" || c === "grey") topSky++; }
+                        else if (y < ch * 0.68) { midN++; if (c === "grey" || c === "bright" || c === "shadow") midRock++; }
+                        else { botN++; if (c === "earth" || c === "veg" || c === "grey" || c === "water_sky") botGround++; }
+                    }
+                }
+                const topSkyRatio = topSky / Math.max(1, topN);
+                const midRockRatio = midRock / Math.max(1, midN);
+                const botGroundRatio = botGround / Math.max(1, botN);
+
+                // Macro terrain type & secondary tags
+                let macroType = "RURAL / MIXED";
+                let macroColor = "#a855f7";
+                let reliefSummary = "Undulating relief with mixed natural and structural features.";
+
+                if (inkRatio > 0.16 && flatness > 0.48) {
+                    macroType = "TOPOGRAPHIC / SYMBOLIC MAP";
+                    macroColor = "#38bdf8";
+                    reliefSummary = "Cartographic contour bands, linear corridors, and symbolic markers (not live ground imagery).";
+                } else if (topSkyRatio >= 0.35 && midRockRatio >= 0.32 && botGroundRatio >= 0.22) {
+                    macroType = "MOUNTAINOUS / ALPINE";
+                    macroColor = "#38bdf8";
+                    reliefSummary = "Pronounced vertical relief: upper sky/crest band, rocky/snowy mid-slopes, and lower valley/drainage floor.";
+                } else if (pct.grey > 34 && orthoRatio > 0.50) {
+                    macroType = "URBAN / BUILT-UP";
+                    macroColor = "#06b6d4";
+                    reliefSummary = "Rectilinear masonry, rooftops, street canyons, and high-orthogonality structural cover.";
+                } else if (pct.water_sky > 24 && edgeDensity < 0.24 && orthoRatio < 0.48) {
+                    macroType = "WATERWAYS / COASTAL";
+                    macroColor = "#38bdf8";
+                    reliefSummary = "Open water expanse or riverine basin with shoreline transition edges and low ground-maneuverability.";
+                } else if (pct.veg >= 36 && edgeDensity >= 0.16) {
+                    macroType = "JUNGLE / DENSE VEGETATION";
+                    macroColor = "#10b981";
+                    reliefSummary = "Heavy canopy and foliage masking; strong concealment with restricted line-of-sight and GPS/EO attenuation.";
+                } else if (pct.earth >= 30 && pct.veg < 14) {
+                    macroType = "DESERT / ARID OPEN";
+                    macroColor = "#fb923c";
+                    reliefSummary = "Exposed earth, gravel, or sand with minimal canopy; long sightlines, dust signatures, and micro-relief folds.";
+                } else if (edgeDensity >= 0.22 && (pct.veg >= 14 || pct.earth >= 20)) {
+                    macroType = "HILLY / RIDGE & VALLEY";
+                    macroColor = "#f59e0b";
+                    reliefSummary = "Segmented slopes, spurs, saddles, and vegetated draws creating alternating dead ground and overwatch crests.";
+                }
+
+                const tags = [];
+                if (pct.veg >= 15) tags.push(`Vegetation ${pct.veg.toFixed(0)}%`);
+                if (pct.earth >= 15) tags.push(`Earth/Slope ${pct.earth.toFixed(0)}%`);
+                if (pct.grey >= 15) tags.push(`Masonry/Grey ${pct.grey.toFixed(0)}%`);
+                if (pct.water_sky >= 12) tags.push(`Water/Sky ${pct.water_sky.toFixed(0)}%`);
+                if (pct.shadow >= 12) tags.push(`Shadow/Dead-Ground ${pct.shadow.toFixed(0)}%`);
+                if (orthoRatio >= 0.45) tags.push(`Ortho ${Math.round(orthoRatio * 100)}%`);
+
+                // 6x4 sector feature scan
+                const cols = 6, rows = 4;
+                const cellW = Math.floor(cw / cols), cellH = Math.floor(ch / rows);
+                const sectors = [];
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const x0 = c * cellW, y0 = r * cellH, x1 = x0 + cellW, y1 = y0 + cellH;
+                        const sc = { veg: 0, earth: 0, grey: 0, water_sky: 0, bright: 0, shadow: 0 };
+                        let eSum = 0, oSum = 0, lSum = 0, lapSum = 0, n = 0;
+                        for (let y = y0; y < y1; y++) {
+                            for (let x = x0; x < x1; x++) {
+                                const p = y * cw + x;
+                                sc[pxClass[p]]++;
+                                eSum += edgeMag[p];
+                                oSum += orthoFlag[p];
+                                lSum += gray[p];
+                                if (x > x0 && x < x1 - 1 && y > y0 && y < y1 - 1) {
+                                    lapSum += Math.abs(4 * gray[p] - gray[p - 1] - gray[p + 1] - gray[p - cw] - gray[p + cw]);
+                                }
+                                n++;
+                            }
+                        }
+                        const vegR = sc.veg / n, earthR = sc.earth / n, greyR = sc.grey / n, watR = sc.water_sky / n, shR = sc.shadow / n;
+                        const edgeN = Math.min(1, (eSum / n) * 3.0);
+                        const orthoN = Math.min(1, oSum / Math.max(1, n * 0.22));
+                        const roughN = Math.min(1, (lapSum / Math.max(1, n)) * 3.4);
+                        const lumN = lSum / n;
+
+                        let kind = "Mixed Slope / Transition";
+                        let color = "#a855f7";
+                        if (r === 0 && watR > 0.30 && lumN > 0.55 && edgeN < 0.35) { kind = "Sky / Horizon Band"; color = "#38bdf8"; }
+                        else if (vegR >= 0.28 && roughN >= 0.22) { kind = "Canopy / Jungle Cover"; color = "#10b981"; }
+                        else if ((greyR + sc.bright / n) >= 0.40 && orthoN >= 0.50) { kind = "Urban / Masonry Structure"; color = "#06b6d4"; }
+                        else if (watR >= 0.32 && orthoN < 0.40) { kind = "Waterway / Drainage Channel"; color = "#38bdf8"; }
+                        else if (r <= 1 && edgeN >= 0.30) { kind = "Ridge Crest / High Ground"; color = "#ef4444"; }
+                        else if (shR >= 0.30) { kind = "Shadow / Dead-Ground Hollow"; color = "#6366f1"; }
+                        else if (earthR >= 0.28) { kind = "Earth Slope / Open Corridor"; color = "#f59e0b"; }
+
+                        const cx = ((c + 0.5) / cols) * 100;
+                        const cy = ((r + 0.5) / rows) * 100;
+                        const ll = pctToLatLon(cx, cy);
+                        const score = edgeN * 38 + shR * 25 + roughN * 20 + orthoN * 17;
+                        sectors.push({
+                            id: `F-${String(sectors.length + 1).padStart(2, "0")}`,
+                            r, c, x: Number(cx.toFixed(1)), y: Number(cy.toFixed(1)),
+                            latLonText: formatLatLon(ll.lat, ll.lon),
+                            kind, color, vegR, earthR, greyR, watR, shR, edgeN, orthoN, roughN, lumN, score
+                        });
+                    }
+                }
+
+                // NMS pick top 6 distinct features
+                sectors.sort((a, b) => b.score - a.score);
+                const features = [];
+                for (const s of sectors) {
+                    if (features.length >= 6) break;
+                    if (!features.some(f => Math.hypot(f.x - s.x, f.y - s.y) < 21)) features.push(s);
+                }
+                features.forEach((f, i) => { f.id = `F-0${i + 1}`; });
+
+                const fingerprint = hash.toString(16).toUpperCase().padStart(8, "0");
+                return {
+                    fingerprint, macroType, macroColor, reliefSummary, tags,
+                    pct,
+                    metrics: {
+                        edgeDensity: Math.round(edgeDensity * 100),
+                        orthoRatio: Math.round(orthoRatio * 100),
+                        flatness: Math.round(flatness * 100),
+                        inkRatio: Math.round(inkRatio * 100),
+                        avgLum: Math.round(avgLum * 100)
+                    },
+                    features
+                };
+            }
+
+            /* =================================================================
+             * STAGE 2: 5D (ENEMY / RED FORCE) & REVERSE 5D (FRIENDLY / BLUE FORCE)
+             * ================================================================= */
+            function build5DAndReverse5D(scan) {
+                const f = scan.features;
+                const f1 = f[0] || { id: "F-01", kind: "High Ground", latLonText: "--" };
+                const f2 = f[1] || f1;
+                const f3 = f[2] || f1;
+                const f4 = f[3] || f1;
+                const f5 = f[4] || f1;
+                const f6 = f[5] || f1;
+                const tType = scan.macroType;
+
+                const fiveD = [
+                    {
+                        phase: "1. DETECT",
+                        title: "Detect Our Presence, Disposition & Intent",
+                        sectors: `${f1.id}, ${f2.id}`,
+                        body: `In ${tType} terrain, the enemy uses elevated observation points at ${f1.id} (${f1.kind}, ${f1.latLonText}) and contrasting edges at ${f2.id} (${f2.kind}) to spot troop movement, dust/thermal trails, vehicle spacing, and axis of advance before contact.`,
+                        note: "Vulnerability: Skylining on crests, unmasked crossings, and predictable patrol timing."
+                    },
+                    {
+                        phase: "2. DETER",
+                        title: "Deter Offensive Actions, Recon & Surveillance",
+                        sectors: `${f1.id}, ${f3.id}`,
+                        body: `Enemy forces anchor interlocking direct fires, mines, and counter-recon pickets across ${f1.id} and ${f3.id} (${f3.kind}) to deter our offensive probes, stall close reconnaissance, and force standoff surveillance from suboptimal angles.`,
+                        note: "Vulnerability: Over-reliance on frontal avenues instead of dispersed recon-by-fire."
+                    },
+                    {
+                        phase: "3. DENY",
+                        title: "Deny Access, Observation & Lines of Support",
+                        sectors: `${f3.id}, ${f4.id}`,
+                        body: `Using obstacles, waterways, dense canopy, or structural walls around ${f3.id} and ${f4.id} (${f4.kind}), the enemy denies us flanking freedom, line-of-sight overwatch, and uninterrupted logistics/fire-support corridors.`,
+                        note: "Vulnerability: Single-bridge or single-pass dependency."
+                    },
+                    {
+                        phase: "4. DELIVER",
+                        title: "Deliver Us From the Influence of the Environment",
+                        sectors: `${f4.id}, ${f5.id}`,
+                        body: `The enemy channels our forces out of favorable cover and into exposed sectors (${f4.id} → ${f5.id}, ${f5.kind})—stripping away our ability to use the environment against them and forcing movement under enemy-favored geometry.`,
+                        note: "Core Effect: Environmental inversion—terrain acts as a funnel for Red instead of cover for Blue."
+                    },
+                    {
+                        phase: "5. DESTROY",
+                        title: "Fix, Trap & Destroy Our Forces",
+                        sectors: `${f5.id}, ${f6.id}`,
+                        body: `Once isolated in dead ground or open lanes near ${f5.id} and ${f6.id} (${f6.kind}), the enemy executes pre-registered indirect fires, flanking ambushes, and cutoff blocks to fix and destroy our elements.`,
+                        note: "Counter-Priority: Pre-planned extraction routes and suppression of overwatch crests."
+                    }
+                ];
+
+                const reverseFiveD = [
+                    {
+                        phase: "1. DETECT (REV)",
+                        title: "Detect Enemy First Without Revealing Intent",
+                        sectors: `${f1.id}, ${f2.id}`,
+                        body: `We occupy reverse-slope OPs, thermal/EO hides, and acoustic listening posts near ${f1.id} and ${f2.id}—using the same ${tType} relief to detect enemy patrols, emitters, and staging while keeping our own silhouettes masked.`,
+                        note: "Action: Stealth ISR ahead of main-body commitment."
+                    },
+                    {
+                        phase: "2. DETER (REV)",
+                        title: "Deter Enemy Probes, Counter-Attacks & Infiltration",
+                        sectors: `${f1.id}, ${f4.id}`,
+                        body: `We project standoff fires, obstacle belts, and visible flank security across ${f1.id} and ${f4.id} to deter enemy counter-attacks and force their reconnaissance into predictable channels.`,
+                        note: "Action: Asymmetric overwatch on key saddles and approaches."
+                    },
+                    {
+                        phase: "3. DENY (REV)",
+                        title: "Deny Enemy Safe Havens, Corridors & Overwatch",
+                        sectors: `${f3.id}, ${f5.id}`,
+                        body: `By interdicting ${f3.id} and ${f5.id}, we deny the enemy uncontested observation crests, resupply routes, and lateral reinforcement lanes.`,
+                        note: "Action: Cutoff patrols and targeted interdiction zones."
+                    },
+                    {
+                        phase: "4. DELIVER (REV)",
+                        title: "Turn the Environment Against the Enemy",
+                        sectors: `${f2.id}, ${f5.id}, ${f6.id}`,
+                        body: `We invert the terrain back in our favor—using shadow pockets, canopy, and micro-relief around ${f2.id}–${f6.id} to blind enemy optics, break their mutual support, and strip them of their own cover.`,
+                        note: "Core Effect: Reclaim environmental leverage before decisive engagement."
+                    },
+                    {
+                        phase: "5. DESTROY (REV)",
+                        title: "Fix & Neutralize Enemy Forces on Our Terms",
+                        sectors: `${f5.id}, ${f6.id}`,
+                        body: `With enemy movement channeled and overwatch suppressed, we execute coordinated flanking ambushes, base-of-fire suppression, and precision fires onto ${f5.id} and ${f6.id}.`,
+                        note: "Action: Synchronized assault & consolidation."
+                    }
+                ];
+
+                return { fiveD, reverseFiveD };
+            }
+
+            /* =================================================================
+             * DEMO TERRAIN & RENDERING
+             * ================================================================= */
+            function generateDemoTerrain() {
+                const canvas = $("helper-canvas");
+                canvas.width = 1024; canvas.height = 650;
+                const ctx = canvas.getContext("2d");
+                const bg = ctx.createLinearGradient(0, 0, 1024, 650);
+                bg.addColorStop(0, "#2f412d"); bg.addColorStop(0.5, "#3d4d35"); bg.addColorStop(1, "#2b3727");
+                ctx.fillStyle = bg; ctx.fillRect(0, 0, 1024, 650);
+
+                function contours(cx, cy, maxR) {
+                    for (let r = maxR; r > 18; r -= 22) {
+                        ctx.beginPath();
+                        ctx.ellipse(cx, cy, r, r * 0.62, 0.2, 0, Math.PI * 2);
+                        ctx.strokeStyle = `rgba(185, 170, 134, ${0.14 + (1 - r / maxR) * 0.26})`;
+                        ctx.lineWidth = 1.3; ctx.stroke();
+                    }
+                }
+                contours(250, 150, 200); contours(520, 185, 165); contours(800, 150, 180); contours(760, 325, 135);
+
+                ctx.beginPath();
+                ctx.moveTo(0, 520); ctx.bezierCurveTo(240, 480, 430, 565, 690, 495); ctx.bezierCurveTo(850, 455, 940, 505, 1024, 480);
+                ctx.strokeStyle = "rgba(32, 78, 98, 0.88)"; ctx.lineWidth = 18; ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(460, 650); ctx.bezierCurveTo(430, 520, 555, 420, 520, 320); ctx.bezierCurveTo(485, 220, 575, 110, 615, 0);
+                ctx.strokeStyle = "rgba(185, 168, 138, 0.65)"; ctx.lineWidth = 10; ctx.stroke();
+
+                for (let i = 0; i < 120; i++) {
+                    const cx = i % 2 === 0 ? 190 : 760;
+                    const cy = i % 2 === 0 ? 350 : 255;
+                    ctx.beginPath();
+                    ctx.arc(cx + (Math.random() - 0.5) * 240, cy + (Math.random() - 0.5) * 180, 6 + Math.random() * 14, 0, Math.PI * 2);
+                    ctx.fillStyle = "rgba(22, 44, 26, 0.68)"; ctx.fill();
+                }
+                $("terrain-img").src = canvas.toDataURL("image/png");
+                $("header-source-badge").textContent = "DEMO TERRAIN";
+                resetView();
+            }
+
+            function renderOverlays() {
+                const showMarkers = $("toggle-markers").checked;
+                const showRoutes = $("toggle-routes").checked;
+                const showZones = $("toggle-zones").checked;
+                const lZones = $("layer-zones"), lRoutes = $("layer-routes"), lMarkers = $("layer-markers");
+                const ns = "http://www.w3.org/2000/svg";
+                lZones.innerHTML = ""; lRoutes.innerHTML = ""; lMarkers.innerHTML = "";
+
+                if (!state.scan) return;
+                const feats = state.scan.features;
+
+                if (showZones) {
+                    feats.slice(0, 2).forEach(f => {
+                        const el = document.createElementNS(ns, "ellipse");
+                        el.setAttribute("cx", f.x); el.setAttribute("cy", f.y); el.setAttribute("rx", 8.5); el.setAttribute("ry", 6.2);
+                        el.setAttribute("fill", "url(#defense-hatch)"); el.setAttribute("stroke", "rgba(239,68,68,0.75)");
+                        el.setAttribute("stroke-width", "0.35"); el.setAttribute("stroke-dasharray", "1.2,0.8");
+                        lZones.appendChild(el);
+                    });
+                }
+                if (showRoutes && feats.length >= 3) {
+                    const pl = document.createElementNS(ns, "polyline");
+                    pl.setAttribute("points", feats.slice(0, 4).map(f => `${f.x},${f.y}`).join(" "));
+                    pl.setAttribute("fill", "none"); pl.setAttribute("stroke", "#10b981");
+                    pl.setAttribute("stroke-width", "0.55"); pl.setAttribute("stroke-dasharray", "2.2,1.4");
+                    pl.setAttribute("class", "patrol-vector");
+                    lRoutes.appendChild(pl);
+                }
+                if (showMarkers) {
+                    feats.forEach(f => {
+                        const sel = state.selectedFeatureId === f.id;
+                        const g = document.createElementNS(ns, "g");
+                        g.style.cursor = "pointer";
+                        g.addEventListener("click", (ev) => { ev.stopPropagation(); selectFeature(f.id); });
+
+                        const pulse = document.createElementNS(ns, "circle");
+                        pulse.setAttribute("cx", f.x); pulse.setAttribute("cy", f.y); pulse.setAttribute("r", sel ? "2.4" : "1.7");
+                        pulse.setAttribute("fill", "none"); pulse.setAttribute("stroke", f.color); pulse.setAttribute("stroke-width", "0.35");
+                        pulse.setAttribute("class", "pulse-ring"); g.appendChild(pulse);
+
+                        const dot = document.createElementNS(ns, "circle");
+                        dot.setAttribute("cx", f.x); dot.setAttribute("cy", f.y); dot.setAttribute("r", sel ? "1.65" : "1.2");
+                        dot.setAttribute("fill", f.color); dot.setAttribute("stroke", "#0b0f14"); dot.setAttribute("stroke-width", "0.3");
+                        g.appendChild(dot);
+
+                        const txt = document.createElementNS(ns, "text");
+                        txt.setAttribute("x", f.x + 1.8); txt.setAttribute("y", f.y + 0.65);
+                        txt.setAttribute("fill", "#f8fafc"); txt.setAttribute("font-size", "1.9"); txt.setAttribute("font-family", "monospace"); txt.setAttribute("font-weight", "700");
+                        txt.textContent = f.id; g.appendChild(txt);
+                        lMarkers.appendChild(g);
+                    });
+                }
+            }
+
+            function selectFeature(id) {
+                state.selectedFeatureId = id;
+                renderOverlays();
+                renderRightPanel();
+            }
+
+            function renderRightPanel() {
+                const container = $("intel-content");
+                const s = state.scan;
+                if (!s) { container.innerHTML = `<div class="card"><p class="d5-body">Run Terrain Scan to profile relief and generate 5D / Reverse 5D.</p></div>`; return; }
+
+                let html = "";
+                if (state.activeTab === "terrain") {
+                    const bars = [
+                        ["Vegetation", s.pct.veg, "#10b981"],
+                        ["Earth/Slope", s.pct.earth, "#f59e0b"],
+                        ["Masonry/Grey", s.pct.grey, "#94a3b8"],
+                        ["Water/Sky", s.pct.water_sky, "#38bdf8"],
+                        ["Shadow/Dead", s.pct.shadow, "#6366f1"],
+                        ["Bright/Snow", s.pct.bright, "#f1f5f9"]
+                    ];
+                    html += `
+                        <div class="card">
+                            <div style="display:flex;justify-content:space-between;align-items:center;">
+                                <span class="card-title">STAGE 1 // TERRAIN PROFILE</span>
+                                <span class="badge-pill badge-amber">#${s.fingerprint}</span>
+                            </div>
+                            <span class="scene-badge" style="color:${s.macroColor};border-color:${s.macroColor};background:rgba(15,23,42,0.7);">${s.macroType}</span>
+                            <p class="d5-body">${s.reliefSummary}</p>
+                            <div class="chip-row">${s.tags.map(t => `<span class="chip">${t}</span>`).join("")}</div>
+                            <div style="display:flex;flex-direction:column;gap:4px;margin-top:4px;">
+                                ${bars.map(([lbl, val, col]) => `
+                                    <div class="bar-row">
+                                        <span class="bar-label">${lbl}</span>
+                                        <div class="bar-track"><div class="bar-fill" style="width:${val.toFixed(0)}%;background:${col};"></div></div>
+                                        <span class="bar-pct">${val.toFixed(0)}%</span>
+                                    </div>
+                                `).join("")}
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-title">DETECTED TERRAIN FEATURES (${s.features.length})</div>
+                            ${s.features.map(f => `
+                                <div class="feature-item${state.selectedFeatureId === f.id ? " selected" : ""}" data-fid="${f.id}" style="border-left-color:${f.color};">
+                                    <div class="feature-head">
+                                        <span style="color:${f.color};">${f.id} &mdash; ${f.kind}</span>
+                                        <span style="color:var(--text-dim);font-size:9px;">${f.latLonText}</span>
+                                    </div>
+                                    <div style="font-family:var(--font-mono);font-size:9px;color:var(--text-muted);margin-top:2px;">
+                                        veg ${Math.round(f.vegR * 100)}% &bull; earth ${Math.round(f.earthR * 100)}% &bull; edge ${Math.round(f.edgeN * 100)}% &bull; ortho ${Math.round(f.orthoN * 100)}% &bull; shadow ${Math.round(f.shR * 100)}%
+                                    </div>
+                                </div>
+                            `).join("")}
+                        </div>
+                    `;
+                } else if (state.activeTab === "d5") {
+                    html += `<div class="card"><div class="card-title">5D // ENEMY (RED FORCE) USE OF TERRAIN</div><p class="d5-body">How the enemy uses <strong>${s.macroType}</strong> to detect, deter, deny, deliver us from the environment, and destroy us.</p></div>`;
+                    state.fiveD.forEach(item => {
+                        html += `
+                            <div class="d5-card d5-red">
+                                <div class="d5-head"><span>${item.phase} &mdash; ${item.title}</span><span class="chip">${item.sectors}</span></div>
+                                <p class="d5-body">${item.body}</p>
+                                <div class="d5-sub">${item.note}</div>
+                            </div>
+                        `;
+                    });
+                } else {
+                    html += `<div class="card"><div class="card-title">REVERSE 5D // FRIENDLY (BLUE FORCE) COUNTER-USE</div><p class="d5-body">How we use <strong>${s.macroType}</strong> to detect first, deter probes, deny corridors, reclaim environmental leverage, and destroy.</p></div>`;
+                    state.reverseFiveD.forEach(item => {
+                        html += `
+                            <div class="d5-card d5-blue">
+                                <div class="d5-head"><span>${item.phase} &mdash; ${item.title}</span><span class="chip">${item.sectors}</span></div>
+                                <p class="d5-body">${item.body}</p>
+                                <div class="d5-sub">${item.note}</div>
+                            </div>
+                        `;
+                    });
+                }
+
+                container.innerHTML = html;
+                container.querySelectorAll(".feature-item[data-fid]").forEach(el => {
+                    el.addEventListener("click", () => selectFeature(el.dataset.fid));
+                });
+            }
+
+            function runAnalysis() {
+                computeBounds();
+                const img = $("terrain-img");
+                if (!img || !img.complete || img.naturalWidth === 0) return;
+                $("loading-overlay").classList.remove("hidden");
+                setTimeout(() => {
+                    try {
+                        const scan = scanTerrain(img);
+                        const { fiveD, reverseFiveD } = build5DAndReverse5D(scan);
+                        state.scan = scan;
+                        state.fiveD = fiveD;
+                        state.reverseFiveD = reverseFiveD;
+                        state.selectedFeatureId = null;
+                        $("terrain-badge").textContent = scan.macroType;
+                        $("brief-subtitle").textContent = `v5.0 // ${scan.macroType} // #${scan.fingerprint}`;
+                        $("analysis-status").textContent = `Scan #${scan.fingerprint} &bull; ${scan.features.length} features`;
+                        renderOverlays();
+                        renderRightPanel();
+                        showToast(`Terrain Scanned: ${scan.macroType}`, "success");
+                    } catch (err) {
+                        showToast("Scan Error: " + err.message, "warn");
+                    } finally {
+                        $("loading-overlay").classList.add("hidden");
+                    }
+                }, 80);
+            }
+
+            // Zoom/Pan/Cursor
+            const viewport = $("viewport"), stage = $("stage"), terrainImg = $("terrain-img");
+            function updateTransform() {
+                stage.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+                $("zoom-readout").textContent = `${Math.round(state.zoom * 100)}%`;
+            }
+            function resetView() { state.zoom = 1; state.panX = 0; state.panY = 0; updateTransform(); }
+            $("btn-zoom-in").addEventListener("click", () => { state.zoom = Math.min(4, state.zoom + 0.25); updateTransform(); });
+            $("btn-zoom-out").addEventListener("click", () => { state.zoom = Math.max(0.5, state.zoom - 0.25); updateTransform(); });
+            $("btn-reset-view").addEventListener("click", resetView);
+            viewport.addEventListener("wheel", (e) => { e.preventDefault(); state.zoom = Math.min(4, Math.max(0.5, state.zoom + (e.deltaY < 0 ? 0.15 : -0.15))); updateTransform(); }, { passive: false });
+            viewport.addEventListener("pointerdown", (e) => { if (e.target.closest("g")) return; state.isDragging = true; state.startX = e.clientX - state.panX; state.startY = e.clientY - state.panY; });
+            window.addEventListener("pointermove", (e) => {
+                if (state.isDragging) { state.panX = e.clientX - state.startX; state.panY = e.clientY - state.startY; updateTransform(); }
+                const rect = terrainImg.getBoundingClientRect();
+                if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                    const px = ((e.clientX - rect.left) / rect.width) * 100, py = ((e.clientY - rect.top) / rect.height) * 100;
+                    const col = String.fromCharCode(65 + Math.min(9, Math.floor(px / 10)));
+                    const row = Math.min(10, Math.floor(py / 10) + 1);
+                    $("cursor-grid").textContent = `${col}-${String(row).padStart(2, "0")}`;
+                    const ll = pctToLatLon(px, py);
+                    $("cursor-latlon").textContent = formatLatLon(ll.lat, ll.lon);
+                }
+            });
+            window.addEventListener("pointerup", () => { state.isDragging = false; });
+
+            // Upload & Camera
+            function loadFile(file) {
+                if (!file || !file.type.startsWith("image/")) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    terrainImg.onload = () => { terrainImg.onload = null; runAnalysis(); };
+                    terrainImg.src = ev.target.result;
+                    $("header-source-badge").textContent = file.name.slice(0, 18).toUpperCase();
+                    resetView();
+                };
+                reader.readAsDataURL(file);
+            }
+            const dropzone = $("dropzone");
+            dropzone.addEventListener("click", () => $("file-input").click());
+            dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+            dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+            dropzone.addEventListener("drop", (e) => { e.preventDefault(); dropzone.classList.remove("dragover"); if (e.dataTransfer.files.length) loadFile(e.dataTransfer.files[0]); });
+            $("file-input").addEventListener("change", (e) => { if (e.target.files.length) loadFile(e.target.files[0]); e.target.value = ""; });
+            $("native-camera-input").addEventListener("change", (e) => { if (e.target.files.length) loadFile(e.target.files[0]); e.target.value = ""; });
+            $("btn-camera").addEventListener("click", async () => {
+                const canStream = (location.protocol === "https:" || location.hostname === "localhost") && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+                if (!canStream) { $("native-camera-input").click(); return; }
+                try {
+                    state.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+                    $("camera-video").srcObject = state.cameraStream;
+                    $("camera-modal").classList.remove("hidden");
+                } catch { $("native-camera-input").click(); }
+            });
+            function closeCamera() {
+                if (state.cameraStream) { state.cameraStream.getTracks().forEach(t => t.stop()); state.cameraStream = null; }
+                $("camera-modal").classList.add("hidden");
+            }
+            $("btn-close-camera").addEventListener("click", closeCamera);
+            $("btn-cancel-camera").addEventListener("click", closeCamera);
+            $("btn-capture-frame").addEventListener("click", () => {
+                if (!state.cameraStream) return;
+                const v = $("camera-video"), c = $("helper-canvas");
+                c.width = v.videoWidth || 820; c.height = v.videoHeight || 520;
+                c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+                terrainImg.onload = () => { terrainImg.onload = null; runAnalysis(); };
+                terrainImg.src = c.toDataURL("image/jpeg", 0.9);
+                closeCamera(); resetView();
+            });
+
+            // Tabs, modes, toggles, exports
+            document.querySelectorAll(".mode-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    terrainImg.className = "terrain-img mode-" + btn.dataset.mode;
+                });
+            });
+            document.querySelectorAll(".tab-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    state.activeTab = btn.dataset.tab;
+                    document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === state.activeTab));
+                    renderRightPanel();
+                });
+            });
+            $("toggle-grid").addEventListener("change", (e) => { $("layer-grid").style.display = e.target.checked ? "block" : "none"; });
+            $("toggle-markers").addEventListener("change", renderOverlays);
+            $("toggle-routes").addEventListener("change", renderOverlays);
+            $("toggle-zones").addEventListener("change", renderOverlays);
+
+            function openExternalMap(mode) {
+                computeBounds();
+                let url = `https://www.google.com/maps/@?api=1&map_action=map&center=${state.anchorLat},${state.anchorLon}&zoom=15`;
+                if (mode === "satellite") url += "&basemap=satellite";
+                if (mode === "terrain") url += "&basemap=terrain";
+                if (mode === "street") url = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${state.anchorLat},${state.anchorLon}`;
+                window.open(url, "_blank", "noopener,noreferrer");
+            }
+            $("btn-map-sat").addEventListener("click", () => openExternalMap("satellite"));
+            $("btn-map-ter").addEventListener("click", () => openExternalMap("terrain"));
+            $("btn-map-str").addEventListener("click", () => openExternalMap("street"));
+
+            function downloadFile(content, filename, mime) {
+                const blob = new Blob([content], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+                URL.revokeObjectURL(url);
+                showToast("Exported " + filename, "success");
+            }
+            $("btn-export-json").addEventListener("click", () => {
+                downloadFile(JSON.stringify({
+                    version: "TERRA-PROJECTION v5.0",
+                    generatedAt: new Date().toISOString(),
+                    anchor: { lat: state.anchorLat, lon: state.anchorLon, radiusKm: state.radiusKm, bounds: state.bounds },
+                    scan: state.scan,
+                    fiveD: state.fiveD,
+                    reverseFiveD: state.reverseFiveD
+                }, null, 2), "terra_projection_v5_0_5d.json", "application/json");
+            });
+            $("btn-export-md").addEventListener("click", () => {
+                const s = state.scan;
+                let md = `# TERRA-PROJECTION v5.0 // Terrain Scan & 5D / Reverse 5D Report\n\n`;
+                if (s) {
+                    md += `## Stage 1: Terrain Profile\n- **Type:** ${s.macroType} (\`#${s.fingerprint}\`)\n- **Relief:** ${s.reliefSummary}\n\n`;
+                    md += `## Stage 2A: 5D (Enemy / Red Force vs. Us)\n`;
+                    state.fiveD.forEach(i => { md += `- **${i.phase} — ${i.title}** (${i.sectors}): ${i.body} *${i.note}*\n`; });
+                    md += `\n## Stage 2B: Reverse 5D (Friendly / Blue Force vs. Enemy)\n`;
+                    state.reverseFiveD.forEach(i => { md += `- **${i.phase} — ${i.title}** (${i.sectors}): ${i.body} *${i.note}*\n`; });
+                }
+                downloadFile(md, "terra_projection_v5_0_5d.md", "text/markdown");
+            });
+
+            $("btn-apply-bounds").addEventListener("click", runAnalysis);
+            $("btn-analyze").addEventListener("click", runAnalysis);
+            $("btn-load-demo").addEventListener("click", () => { generateDemoTerrain(); runAnalysis(); });
+            $("btn-header-reset").addEventListener("click", () => { generateDemoTerrain(); runAnalysis(); });
+
+            window.addEventListener("load", () => { generateDemoTerrain(); runAnalysis(); });
+        })();
+    </script>
+</body>
+</html>
